@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>RAG Based Reasearch Assistant</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f6fa;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 30px auto;
+            padding: 20px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: #2f3640;
+            margin-bottom: 20px;
+        }
+
+        #chatbox {
+            max-height: 600px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            border-radius: 10px;
+            padding: 10px;
+            background-color: #f0f0f0;
+        }
+
+        .message {
+            margin: 10px 0;
+            padding: 12px 16px;
+            border-radius: 20px;
+            max-width: 75%;
+            word-wrap: break-word;
+        }
+
+        .user {
+            background-color: #0097e6;
+            color: white;
+            margin-left: auto;
+            text-align: right;
+        }
+
+        .bot {
+            background-color: #dcdde1;
+            color: #2f3640;
+            margin-right: auto;
+            text-align: left;
+        }
+
+        #input-area {
+            display: flex;
+            margin-top: 15px;
+        }
+
+        #question {
+            flex: 1;
+            padding: 12px;
+            border-radius: 20px;
+            border: 1px solid #ccc;
+            font-size: 1rem;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin-left: 10px;
+            border-radius: 20px;
+            border: none;
+            background-color: #0097e6;
+            color: white;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            font-size: 1rem;
+        }
+
+        button:hover {
+            background-color: #00a8ff;
+        }
+
+        .source {
+            font-size: 0.85rem;
+            color: #718093;
+            margin-top: 4px;
+        }
+
+        .summary {
+            font-style: italic;
+            color: #2f3640;
+            margin-top: 6px;
+        }
+
+        /* Scrollbar styling */
+        #chatbox::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        #chatbox::-webkit-scrollbar-thumb {
+            background-color: #ccc;
+            border-radius: 4px;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                margin: 15px;
+                padding: 15px;
+            }
+
+            button {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>RAG Based Reasearch Assistant</h1>
+
+        <div id="chatbox"></div>
+
+        <div id="input-area">
+            <input type="text" id="question" placeholder="Type your question..." />
+            <button onclick="askQuestion()">Send</button>
+        </div>
+
+        <label style="margin-top:10px;"><input type="checkbox" id="summarize"> Summarize answer</label>
+    </div>
+
+    <script>
+        const chatbox = document.getElementById("chatbox");
+
+        function addMessage(text, sender = "bot") {
+            const msgDiv = document.createElement("div");
+            msgDiv.classList.add("message", sender);
+            msgDiv.innerHTML = text;
+            chatbox.appendChild(msgDiv);
+            chatbox.scrollTop = chatbox.scrollHeight;
+            return msgDiv;
+        }
+
+        async function askQuestion() {
+            const questionInput = document.getElementById("question");
+            const question = questionInput.value.trim();
+            const summarize = document.getElementById("summarize").checked;
+
+            if (!question) return;
+
+            // Show user message
+            addMessage(question, "user");
+            questionInput.value = "";
+
+            // Show bot placeholder
+            const botMsg = addMessage("...", "bot");
+
+            try {
+                const response = await fetch("/query", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question: question, summarize: summarize })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    botMsg.innerHTML = `<span style="color:red">${data.error}</span>`;
+                    return;
+                }
+
+                // Streaming simulation
+                botMsg.innerHTML = "";
+                const answer = data.answer;
+                let i = 0;
+
+                function typeChar() {
+                    if (i < answer.length) {
+                        botMsg.innerHTML += answer[i];
+                        i++;
+                        chatbox.scrollTop = chatbox.scrollHeight;
+                        setTimeout(typeChar, 15); // speed
+                    } else {
+                        // Show summary if available
+                        if (data.summary) {
+                            const summaryDiv = document.createElement("div");
+                            summaryDiv.classList.add("message", "bot", "summary");
+                            summaryDiv.innerHTML = `<strong>Summary:</strong> ${data.summary}`;
+                            chatbox.appendChild(summaryDiv);
+                            chatbox.scrollTop = chatbox.scrollHeight;
+                        }
+
+                        // Show sources
+                        if (data.sources && data.sources.length > 0) {
+                            const sourcesDiv = document.createElement("div");
+                            sourcesDiv.classList.add("message", "bot", "source");
+                            sourcesDiv.innerHTML = `<strong>Sources:</strong><ul style="padding-left:16px;">` +
+                                data.sources.map(src => `<li>${src.source_file} (page ${src.page}) - ${src.preview}</li>`).join("") +
+                                `</ul>`;
+                            chatbox.appendChild(sourcesDiv);
+                            chatbox.scrollTop = chatbox.scrollHeight;
+                        }
+                    }
+                }
+
+                typeChar();
+
+            } catch (err) {
+                botMsg.innerHTML = `<span style="color:red">Error: ${err}</span>`;
+            }
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>RAG Search App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        #results {
+            margin-top: 20px;
+        }
+
+        .source {
+            font-size: 0.9em;
+            color: gray;
+        }
+
+        textarea {
+            width: 100%;
+            height: 60px;
+        }
+
+        button {
+            padding: 8px 16px;
+            margin-top: 10px;
+        }
+
+        .answer {
+            margin-top: 10px;
+            padding: 10px;
+            border: 1px solid #ccc;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>RAG Search App</h1>
+    <textarea id="question" placeholder="Enter your question here..."></textarea><br>
+    <label><input type="checkbox" id="summarize"> Summarize</label><br>
+    <button onclick="askQuestion()">Ask</button>
+
+    <div id="results"></div>
+
+    <script>
+        async function askQuestion() {
+            const question = document.getElementById("question").value;
+            const summarize = document.getElementById("summarize").checked;
+
+            if (!question.trim()) {
+                alert("Please enter a question.");
+                return;
+            }
+
+            const resultsDiv = document.getElementById("results");
+            resultsDiv.innerHTML = "<p>Loading...</p>";
+
+            try {
+                const response = await fetch("/query", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question: question, summarize: summarize })
+                });
+                const data = await response.json();
+
+                if (data.error) {
+                    resultsDiv.innerHTML = `<p style="color:red">${data.error}</p>`;
+                    return;
+                }
+
+                let html = `<div class="answer"><strong>Answer:</strong><br>${data.answer}</div>`;
+
+                if (data.summary) {
+                    html += `<div class="answer"><strong>Summary:</strong><br>${data.summary}</div>`;
+                }
+
+                if (data.sources && data.sources.length > 0) {
+                    html += `<div><strong>Sources:</strong><ul>`;
+                    data.sources.forEach(src => {
+                        html += `<li class="source">${src.source_file} (page ${src.page}) - ${src.preview}</li>`;
+                    });
+                    html += `</ul></div>`;
+                }
+
+                resultsDiv.innerHTML = html;
+
+            } catch (err) {
+                resultsDiv.innerHTML = `<p style="color:red">Error: ${err}</p>`;
+            }
+        }
+    </script>
+</body>
+
+</html>
